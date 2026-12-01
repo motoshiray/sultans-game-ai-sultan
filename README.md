@@ -45,38 +45,33 @@ AI 苏丹 ◀──sultan.py status── 对账：已落地 / 挂着 / 丢失 /
 - **关掉这款游戏的 Steam 云存档**（Steam → 属性 → 常规）。开着的话桥接拒绝下旨，以免被云端旧档覆盖。
 - 可选「游戏开着也能下旨」：.NET SDK、自己编译的 MelonLoader（见 [melonloader/README.md](melonloader/README.md)）。
 
-## 开始
+## 开始（下载就能玩）
 
-1. 生成并安装 MOD（从你自己的游戏配置生成）：
+1. 到 GitHub 的 **Releases（发布页）** 下载 `ai-sultan-…-macos-arm64.zip`，解压。
+2. 完全退出游戏，在解压出来的文件夹里打开终端：
    ```bash
-   python3 mod/build_mod.py --install
+   ./install.sh               # 装 MOD + MelonLoader + 实时插件（推荐）
+   ./install.sh --mod-only    # 只装 MOD，不注入任何东西（下旨时要退出游戏；Intel Mac 用这个）
    ```
-   在游戏标题画面的「模组管理」里启用，开**新游戏**。
-2. （可选）在 `~/.sultan_bridge/config.json` 里改设置，例如苏丹的名字，见 [config.example.json](config.example.json)。改了名字要重新生成。
-3. AI 苏丹用的命令（都在 `bridge/` 下）：
+   脚本会先备份，再从**你自己的游戏**生成 MOD，最后告诉你还剩哪三步要手动做：Steam 启动选项、关云存档、在「模组管理」里启用。
+3. 让你的 AI 读 [docs/给AI苏丹的说明.md](docs/给AI苏丹的说明.md)，它就知道怎么当苏丹了。AI 用的命令都在 `bridge/sultan.py`：
    ```bash
    python3 bridge/sultan.py status                 # 苏丹看得见的局势
-   python3 bridge/sultan.py codes                  # 能下的旨意
    python3 bridge/sultan.py issue 40 --why "……"    # 下旨（--favor -2…2 顺便改宠信）
    python3 bridge/sultan.py say "近前来……"         # 召见时要说的话
-   python3 bridge/sultan.py words 11 "……"          # 上朝赏罚时说的话（六档各一句；重开游戏后生效）
+   python3 bridge/sultan.py words 11 "……"          # 上朝赏罚时说的话
    python3 bridge/sultan.py resume "看过了"          # 暂停后，人看过原因再解除
    python3 bridge/sultan.py newrun "上一局结束"      # 开了新的一局后，把旧局的旨意归档
    ```
-4. 节奏：
-   - **游戏关着**：玩家退出游戏 → `status` → `issue` → 玩家继续游戏。
-   - **游戏开着**（装了插件）：玩家在局里、不在结算画面时 `status` → `issue`，不用退出。看完 `status` 以后玩家过了一天，就要重新 `status`。
+4. （可选）在 `~/.sultan_bridge/config.json` 里给苏丹起名字等，见 [config.example.json](config.example.json)，改完重跑 `python3 mod/build_mod.py --install`。
+
+卸载：`./uninstall.sh`（存档不动）。
 
 ## 游戏开着也能下旨（可选）
 
 `plugin/SultanBridge/` 是一个 MelonLoader MOD。它每秒把局势写到 `~/.sultan_bridge/rt/live.json`，接桥接放下的旨意，在游戏主线程校验后**只改 MOD 专用计数器**，然后照样由 MOD 事件执行。它不写存档文件，拿不准就拒绝并说明原因。
 
-macOS 上原生（arm64）跑 MelonLoader 目前还要自己编译，并给这款游戏打一个「钉死钩子地址」的补丁，步骤和原因见 [melonloader/README.md](melonloader/README.md)。**游戏一更新，钉死的地址就失效**（MOD 会安全地退回不加载），要用 `tools/retrace_hooks.py` 重新追一遍。
-
-```bash
-cd plugin/SultanBridge && dotnet build -c Release
-cp bin/Release/net6.0/SultanBridge.dll "<游戏目录>/Mods/"
-```
+发布页的压缩包里已经带了编好的 MelonLoader（PR #1231 + 本仓库的补丁）和插件，`install.sh` 会装好。想自己从源码编译，步骤和原因见 [melonloader/README.md](melonloader/README.md)。**游戏一更新，钉死的地址就失效**（MOD 会安全地退回不加载），要用 `tools/retrace_hooks.py` 重新追一遍。
 
 ## 测试
 
