@@ -1,0 +1,61 @@
+// 测试用的假召见底板
+{
+ "id": 5001014,
+ "name": "测试底板",
+ "text": "测试用的仪式。",
+ "round_number": 1,
+ "waiting_round": 0,
+ "tips_text": [
+  "底板提示一",
+  "底板提示二"
+ ],
+ "open_conditions": [
+  {
+   "condition": {
+    "counter.7100003>=": 3
+   },
+   "tips": "底板门槛"
+  }
+ ],
+ "cards_slot": {
+  "s1": {
+   "guid": "00000000-0000-0000-0000-0000000000b1",
+   "condition": {
+    "type": "char",
+    "主角": 1
+   },
+   "is_empty": 0,
+   "text": "底板格子一"
+  },
+  "s2": {
+   "guid": "00000000-0000-0000-0000-0000000000b2",
+   "condition": {
+    "type": "item",
+    "cost.金币": 10
+   },
+   "is_empty": 0,
+   "text": "底板格子二"
+  }
+ },
+ "settlement": [
+  {
+   "guid": "00000000-0000-0000-0000-0000000000b9",
+   "condition": {},
+   "result_title": "",
+   "result_text": "底板结算",
+   "result": {},
+   "action": {}
+  }
+ ],
+ "settlement_extre": [
+  {
+   "guid": "00000000-0000-0000-0000-0000000000ba",
+   "condition": {
+    "金币": 1
+   },
+   "result_text": "底板额外",
+   "result": {},
+   "action": {}
+  }
+ ]
+}

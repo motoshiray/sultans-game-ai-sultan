@@ -1,0 +1,37 @@
+// 照抄 cheng/round2/mod_draft/config/event/5397611.json（其本身照抄原版 event/5300091.json）；
+// 发猜忌卡的写法照抄原版 event/5320362.json 的 "card":[2000680,"已拥有+1"]。
+{
+  "id": 5397630,
+  "text": "AI 苏丹收令：猜忌",
+  "is_replay": 1,
+  "auto_start_init": [
+    1
+  ],
+  "start_trigger": false,
+  "on": {
+    "round_begin_ba": 1
+  },
+  "condition": {
+    "counter.7610001=": 30,
+    "f:counter.7610002-counter.7610003>=": 1,
+    "f:counter.7610002-counter.7610003<": 2
+  },
+  "settlement": [
+    {
+      "tips_resource": "",
+      "tips_text": "",
+      "action": {
+        "counter+7610003": 1,
+        "counter=7610001": 0,
+        "card": [2000680, "已拥有+1"],
+        "success": {
+          "prompt": {
+            "id": "5397630_prompt_01",
+            "text": "{{SULTAN}}看你的眼神变了。",
+            "icon": ["", "cards/sudan", ""]
+          }
+        }
+      }
+    }
+  ]
+}

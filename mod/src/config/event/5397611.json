@@ -1,0 +1,39 @@
+// 照抄 event/5300091.json；更换 ID、条件与动作，差值条件取自 event/5300824.json、5300845.json。
+{
+  "id": 5397611,
+  "text": "AI 苏丹收令：记一笔",
+  "is_replay": 1,
+  "auto_start_init": [
+    1
+  ],
+  "start_trigger": false,
+  "on": {
+    "round_begin_ba": 1
+  },
+  "condition": {
+    "counter.7610001=": 40,
+    "f:counter.7610002-counter.7610003>=": 1,
+    "f:counter.7610002-counter.7610003<": 2
+  },
+  "settlement": [
+    {
+      "tips_resource": "",
+      "tips_text": "",
+      "action": {
+        "counter+7610003": 1,
+        "counter=7610001": 0,
+        "success": {
+          "prompt": {
+            "id": "5397611_prompt_01",
+            "text": "{{SULTAN}}记下了一笔。",
+            "icon": [
+              "",
+              "cards/sudan",
+              ""
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

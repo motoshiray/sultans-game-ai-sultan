@@ -1,0 +1,36 @@
+// 照抄 cheng/round2/mod_draft/config/event/5397611.json；
+// 结局写法照抄原版 rite/5000569.json 的 waiting_round_end_action：先 prompt，再 "over":8（伴君如伴虎·苏丹的意志不容忤逆）。
+// 死刑：只能由这一道单独的旨意触发（会结束这一局）。
+{
+  "id": 5397699,
+  "text": "AI 苏丹收令：死刑",
+  "is_replay": 1,
+  "auto_start_init": [
+    1
+  ],
+  "start_trigger": false,
+  "on": {
+    "round_begin_ba": 1
+  },
+  "condition": {
+    "counter.7610001=": 99,
+    "f:counter.7610002-counter.7610003>=": 1,
+    "f:counter.7610002-counter.7610003<": 2
+  },
+  "settlement": [
+    {
+      "tips_resource": "",
+      "tips_text": "",
+      "action": {
+        "counter+7610003": 1,
+        "counter=7610001": 0,
+        "prompt": {
+          "id": "5397699_prompt_01",
+          "text": "{{SULTAN}}的旨意到了。",
+          "icon": "cards/sudan"
+        },
+        "over": 8
+      }
+    }
+  ]
+}

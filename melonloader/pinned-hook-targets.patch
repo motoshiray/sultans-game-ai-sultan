@@ -1,0 +1,303 @@
+diff --git a/MelonLoader/Fixes/Il2CppInterop/Il2CppInteropMacOSSymbolHooksFix.cs b/MelonLoader/Fixes/Il2CppInterop/Il2CppInteropMacOSSymbolHooksFix.cs
+index cc428ea9..a5737ba5 100644
+--- a/MelonLoader/Fixes/Il2CppInterop/Il2CppInteropMacOSSymbolHooksFix.cs
++++ b/MelonLoader/Fixes/Il2CppInterop/Il2CppInteropMacOSSymbolHooksFix.cs
+@@ -8,12 +8,18 @@ using System.Runtime.InteropServices;
+ using HarmonyLib;
+ using Il2CppInterop.Runtime.Injection;
+ using MelonLoader.NativeUtils.MachOParser;
++using MelonLoader.Utils;
+ 
+ namespace MelonLoader.Fixes.Il2CppInterop
+ {
+     // Il2CppInterop finds the native functions it hooks for class injection by following jumps with its
+     // x86-only xref scanner, which finds nothing in ARM64 code. GameAssembly on macOS keeps its local
+-    // symbol table, so we resolve those functions by their mangled names instead
++    // symbol table, so we resolve those functions by their mangled names instead.
++    //
++    // Some games strip the local symbols and ship GameAssembly with its exports only. For those builds the
++    // targets were traced by hand from the exports through the ARM64 code, and are pinned below by the arm64
++    // slice's LC_UUID. Each pinned target's first instructions are checked against the loaded image before it
++    // is used, so another build (a game update) can never get a hook in the wrong place: it just falls back.
+     internal static class Il2CppInteropMacOSSymbolHooksFix
+     {
+         private const string HooksNamespace = "Il2CppInterop.Runtime.Injection.Hooks.";
+@@ -29,7 +35,47 @@ namespace MelonLoader.Fixes.Il2CppInterop
+             [HooksNamespace + "Class_FromName_Hook"] = "__ZN6il2cpp2vm5Class8FromNameEPK11Il2CppImagePKcS6_",
+         };
+ 
++        private sealed record PinnedTarget(ulong FileAddress, uint[] Prologue);
++
++        private sealed record PinnedBuild(string Name, string AnchorExport, ulong AnchorFileAddress, PinnedTarget ClassInit, Dictionary<string, PinnedTarget> Targets);
++
++        // arm64 LC_UUID (hex, in file byte order) -> hand-traced targets (file addresses in the arm64 slice).
++        // How each one was found (tools/retrace_hooks.py in the sultan-ai repo re-derives them for a new build):
++        //   GenericMethod_GetMethod_Hook: il2cpp_object_get_virtual_method -> Object::GetVirtualMethod -> tail call to
++        //     GenericMethod::GetGenericVirtualMethod, which inlines GetMethod's cache lookup and on a miss calls the
++        //     (Il2CppGenericMethod*, bool copyMethodPtr) creation path. All four GetMethod variants (the 2-param one,
++        //     the 3-param shim, GetGenericVirtualMethod, and one more caller) reach injected methods through it.
++        //   GenericMethod_GetMethod_Unity6_Hook: the 3-param GetMethod(const MethodInfo*, const Il2CppGenericInst*,
++        //     const Il2CppGenericInst*) itself, a caller of that creation path whose prologue stores x0..x2 as the
++        //     Il2CppGenericMethod on its stack. Il2CppInteropInjectorHelpersSetupFix applies this hook instead of the
++        //     one above on Unity 2022.3.62+, so it is the one actually used here. GetGenericVirtualMethod inlines its
++        //     body instead of calling it, so generic virtual calls on injected types don't reach this hook.
++        //   MetadataCache_GetTypeInfoFromTypeDefinitionIndex_Hook: il2cpp_image_get_class -> Image::GetType ->
++        //     GetTypeInfoFromHandle -> GlobalMetadata::GetTypeInfoFromHandle -> tail call to it (int index).
++        //   Class_GetFieldDefaultValue_Hook: il2cpp_field_static_get_value -> Field::StaticGetValue ->
++        //     StaticGetValueInternal (literal branch) -> a 4-byte thunk -> GlobalMetadata::GetFieldDefaultValue.
++        //   Class_FromIl2CppType_Hook: il2cpp_class_from_type (mov w1, #1; b target).
++        //   Class_FromName_Hook: il2cpp_class_from_name -> a 4-byte thunk -> Class::FromName.
++        //   Class::Init (only called, never patched): the first call in mono_class_instance_size and in
++        //     Class::GetMethodFromNameFlags. Pinning it skips FindClassInit's x86 signature scan of the whole module.
++        // Every target is a full function, and no branch inside the binary lands within its first 16 bytes.
++        private static readonly Dictionary<string, PinnedBuild> PinnedBuilds = new(StringComparer.OrdinalIgnoreCase)
++        {
++            // Sultan's Game (Steam 3117820), Unity 2022.3.62f2, GameAssembly.dylib of 2026-11
++            ["8CB92224DE50315C89C13BF4C69D16C3"] = new("Sultan's Game 2022.3.62f2", "il2cpp_class_from_name", 0x36D104,
++                new(0x38D304, new uint[] { 0xD10103FF, 0xA90157F6, 0xA9024FF4, 0xA9037BFD, 0x9100C3FD, 0x9104D408, 0x79400108, 0x370805E8 }), new()
++            {
++                [HooksNamespace + "GenericMethod_GetMethod_Hook"] = new(0x3E7E6C, new uint[] { 0xD10283FF, 0xA90567FA, 0xA9065FF8, 0xA90757F6, 0xA9084FF4, 0xA9097BFD, 0x910243FD, 0xAA0103F4 }),
++                [HooksNamespace + "GenericMethod_GetMethod_Unity6_Hook"] = new(0x3E7B68, new uint[] { 0xD10103FF, 0xA9037BFD, 0x9100C3FD, 0xA90007E0, 0xF9000BE2, 0xB9001BFF, 0x910003E8, 0xF90013E8 }),
++                [HooksNamespace + "MetadataCache_GetTypeInfoFromTypeDefinitionIndex_Hook"] = new(0x3C9230, new uint[] { 0xD10183FF, 0xA90167FA, 0xA9025FF8, 0xA90357F6, 0xA9044FF4, 0xA9057BFD, 0x910143FD, 0x3100041F }),
++                [HooksNamespace + "Class_GetFieldDefaultValue_Hook"] = new(0x3C8674, new uint[] { 0xD10103FF, 0xA90157F6, 0xA9024FF4, 0xA9037BFD, 0x9100C3FD, 0xAA0103F3, 0xAA0003F4, 0xF9400815 }),
++                [HooksNamespace + "Class_FromIl2CppType_Hook"] = new(0x38CCB4, new uint[] { 0xA9BD57F6, 0xA9014FF4, 0xA9027BFD, 0x910083FD, 0xAA0103F4, 0xAA0003F3, 0xB9400808, 0x53105D15 }),
++                [HooksNamespace + "Class_FromName_Hook"] = new(0x3EFDF8, new uint[] { 0xD10283FF, 0xA90567FA, 0xA9065FF8, 0xA90757F6, 0xA9084FF4, 0xA9097BFD, 0x910243FD, 0xAA0203F4 }),
++            }),
++        };
++
+         private static Dictionary<string, IntPtr> _resolved;
++        private static Dictionary<string, IntPtr> _pinned;
+         private static FieldInfo _classInitField;
+ 
+         internal static void Install()
+@@ -56,7 +102,10 @@ namespace MelonLoader.Fixes.Il2CppInterop
+                     new HarmonyMethod(thisType.GetMethod(nameof(Setup_Prefix), BindingFlags.NonPublic | BindingFlags.Static)));
+ 
+                 HarmonyMethod findTargetPrefix = new(thisType.GetMethod(nameof(FindTargetMethod_Prefix), BindingFlags.NonPublic | BindingFlags.Static));
+-                foreach (string hookTypeName in HookSymbols.Keys)
++                IEnumerable<string> hookTypeNames = HookSymbols.Keys
++                    .Concat(PinnedBuilds.Values.SelectMany(x => x.Targets.Keys))
++                    .Distinct();
++                foreach (string hookTypeName in hookTypeNames)
+                 {
+                     Type hookType = runtimeAssembly.GetType(hookTypeName, false);
+                     if (hookType == null)
+@@ -76,30 +125,50 @@ namespace MelonLoader.Fixes.Il2CppInterop
+             }
+         }
+ 
+-        // Setup only looks for Class::Init when ClassInit is unset, so providing it here skips FindClassInit's scanner
++        // Setup only looks for Class::Init when ClassInit is unset, so providing it here skips FindClassInit's scanner.
++        // Without symbols or a pinned build this returns, and Il2CppInterop picks its own substitute
+         private static void Setup_Prefix()
+         {
+             if (_classInitField.GetValue(null) != null)
+                 return;
+ 
++            string source = "GameAssembly symbols";
+             IntPtr classInit = Resolve(ClassInitSymbol);
++            if (classInit == IntPtr.Zero)
++            {
++                _pinned ??= ResolvePinned();
++                _pinned.TryGetValue(ClassInitSymbol, out classInit);
++                source = "the target pinned for this GameAssembly build";
++            }
+             if (classInit == IntPtr.Zero)
+                 return;
+ 
+             _classInitField.SetValue(null, Marshal.GetDelegateForFunctionPointer(classInit, _classInitField.FieldType));
+-            MelonDebug.Msg($"Using Class::Init from GameAssembly symbols: 0x{classInit:X}");
++            MelonDebug.Msg($"Using Class::Init from {source}: 0x{classInit:X}");
+         }
+ 
+         private static bool FindTargetMethod_Prefix(object __instance, ref IntPtr __result)
+         {
+-            if (!HookSymbols.TryGetValue(__instance.GetType().FullName, out string symbol))
+-                return true;
++            string hookTypeName = __instance.GetType().FullName;
++
++            IntPtr target = IntPtr.Zero;
++            if (HookSymbols.TryGetValue(hookTypeName, out string symbol))
++            {
++                target = Resolve(symbol);
++                if (target != IntPtr.Zero)
++                    MelonDebug.Msg($"Using {__instance.GetType().Name} target from GameAssembly symbols: 0x{target:X}");
++            }
++
++            if (target == IntPtr.Zero)
++            {
++                _pinned ??= ResolvePinned();
++                if (_pinned.TryGetValue(hookTypeName, out target))
++                    MelonDebug.Msg($"Using {__instance.GetType().Name} target pinned for this GameAssembly build: 0x{target:X}");
++            }
+ 
+-            IntPtr target = Resolve(symbol);
+             if (target == IntPtr.Zero)
+                 return true; // fall back to Il2CppInterop's own lookup
+ 
+-            MelonDebug.Msg($"Using {__instance.GetType().Name} target from GameAssembly symbols: 0x{target:X}");
+             __result = target;
+             return false;
+         }
+@@ -124,13 +193,13 @@ namespace MelonLoader.Fixes.Il2CppInterop
+                     MelonDebug.Msg($"Resolved {ClassInitSymbol} -> 0x{classInit:X}");
+                 }
+                 else
+-                    MelonLogger.Warning($"{ClassInitSymbol} not found in GameAssembly's symbol table, falling back to Il2CppInterop's lookup");
++                    MelonDebug.Msg($"{ClassInitSymbol} not found in GameAssembly's symbol table, falling back to Il2CppInterop's lookup");
+ 
+                 foreach (string symbol in HookSymbols.Values)
+                 {
+                     if (!addresses.TryGetValue(symbol, out IntPtr address))
+                     {
+-                        MelonLogger.Warning($"{symbol} not found in GameAssembly's symbol table, falling back to Il2CppInterop's lookup");
++                        MelonDebug.Msg($"{symbol} not found in GameAssembly's symbol table, trying pinned targets");
+                         continue;
+                     }
+ 
+@@ -150,6 +219,145 @@ namespace MelonLoader.Fixes.Il2CppInterop
+             }
+             return resolved;
+         }
++
++        [StructLayout(LayoutKind.Sequential)]
++        private struct DlInfo
++        {
++            public IntPtr dli_fname;
++            public IntPtr dli_fbase;
++            public IntPtr dli_sname;
++            public IntPtr dli_saddr;
++        }
++
++        [DllImport("/usr/lib/libSystem.B.dylib")]
++        private static extern int dladdr(IntPtr addr, out DlInfo info);
++
++        private const uint MH_MAGIC_64 = 0xFEEDFACF;
++        private const int CPU_TYPE_ARM64 = 0x0100000C;
++        private const uint LC_SEGMENT_64 = 0x19;
++        private const uint LC_UUID = 0x1B;
++
++        // The loaded GameAssembly's own header (found from an export with dladdr) gives its UUID and slide, so the
++        // pinned table is matched against the image actually in memory, not a file on disk
++        private static unsafe Dictionary<string, IntPtr> ResolvePinned()
++        {
++            var pinned = new Dictionary<string, IntPtr>();
++            IntPtr handle = IntPtr.Zero;
++            try
++            {
++                handle = System.Runtime.InteropServices.NativeLibrary.Load(MelonEnvironment.Il2CppGameAssemblyPath);
++
++                PinnedBuild build = null;
++                string uuid = null;
++                long slide = 0;
++                IntPtr anchor = IntPtr.Zero;
++                foreach (PinnedBuild candidate in PinnedBuilds.Values.DistinctBy(x => x.AnchorExport))
++                {
++                    if (!System.Runtime.InteropServices.NativeLibrary.TryGetExport(handle, candidate.AnchorExport, out anchor))
++                        continue;
++                    if (!TryReadImageIdentity(anchor, out uuid, out slide))
++                        throw new Exception($"Failed to read GameAssembly's Mach-O header from {candidate.AnchorExport}");
++                    PinnedBuilds.TryGetValue(uuid, out build);
++                    break;
++                }
++
++                if (build == null)
++                {
++                    MelonDebug.Msg($"No pinned Il2CppInterop hook targets for GameAssembly {uuid ?? "(unknown)"}");
++                    return pinned;
++                }
++
++                long anchorFileAddress = (long)anchor - slide;
++                if (anchorFileAddress != (long)build.AnchorFileAddress)
++                {
++                    MelonLogger.Warning($"GameAssembly {uuid} ({build.Name}): {build.AnchorExport} is at 0x{anchorFileAddress:X}, expected 0x{build.AnchorFileAddress:X}. Not using pinned hook targets");
++                    return pinned;
++                }
++
++                var entries = build.Targets.Select(x => (Key: x.Key, Name: x.Key.Substring(HooksNamespace.Length), Target: x.Value)).ToList();
++                if (build.ClassInit != null)
++                    entries.Add((ClassInitSymbol, "Class::Init", build.ClassInit));
++
++                foreach (var (key, name, pinnedTarget) in entries)
++                {
++                    IntPtr address = (IntPtr)((long)pinnedTarget.FileAddress + slide);
++                    uint[] expected = pinnedTarget.Prologue;
++                    uint* code = (uint*)address;
++                    int mismatch = -1;
++                    for (int i = 0; i < expected.Length; i++)
++                    {
++                        if (code[i] != expected[i])
++                        {
++                            mismatch = i;
++                            break;
++                        }
++                    }
++
++                    if (mismatch >= 0)
++                    {
++                        MelonLogger.Warning($"Pinned target for {name} (0x{pinnedTarget.FileAddress:X}) doesn't match the loaded code at instruction {mismatch}: 0x{code[mismatch]:X8}, expected 0x{expected[mismatch]:X8}. Not using it");
++                        continue;
++                    }
++
++                    pinned[key] = address;
++                    MelonDebug.Msg($"Pinned {name} -> 0x{address:X} (file 0x{pinnedTarget.FileAddress:X})");
++                }
++
++                MelonLogger.Msg($"Using {pinned.Count}/{entries.Count} pinned Il2CppInterop targets for {build.Name} (GameAssembly {uuid})");
++            }
++            catch (Exception e)
++            {
++                MelonLogger.Error("Failed to resolve pinned Il2CppInterop hook targets", e);
++                pinned.Clear();
++            }
++            finally
++            {
++                if (handle != IntPtr.Zero)
++                    System.Runtime.InteropServices.NativeLibrary.Free(handle);
++            }
++            return pinned;
++        }
++
++        private static unsafe bool TryReadImageIdentity(IntPtr addressInImage, out string uuid, out long slide)
++        {
++            uuid = null;
++            slide = 0;
++
++            if (dladdr(addressInImage, out DlInfo info) == 0 || info.dli_fbase == IntPtr.Zero)
++                return false;
++
++            byte* header = (byte*)info.dli_fbase;
++            if (*(uint*)header != MH_MAGIC_64 || *(int*)(header + 4) != CPU_TYPE_ARM64)
++                return false;
++
++            uint ncmds = *(uint*)(header + 16);
++            uint sizeofcmds = *(uint*)(header + 20);
++            byte* command = header + 32;
++            byte* end = command + sizeofcmds;
++            ulong? textVmaddr = null;
++
++            for (uint i = 0; i < ncmds && command + 8 <= end; i++)
++            {
++                uint cmd = *(uint*)command;
++                uint cmdsize = *(uint*)(command + 4);
++                if (cmdsize < 8 || command + cmdsize > end)
++                    return false;
++
++                if (cmd == LC_UUID && cmdsize >= 24)
++                    uuid = Convert.ToHexString(new ReadOnlySpan<byte>(command + 8, 16));
++                else if (cmd == LC_SEGMENT_64 && cmdsize >= 72
++                    && new ReadOnlySpan<byte>(command + 8, 16).SequenceEqual("__TEXT\0\0\0\0\0\0\0\0\0\0"u8))
++                    textVmaddr = *(ulong*)(command + 24);
++
++                command += cmdsize;
++            }
++
++            if (uuid == null || !textVmaddr.HasValue)
++                return false;
++
++            slide = (long)header - (long)textVmaddr.Value;
++            return true;
++        }
+     }
+ }
+ #endif

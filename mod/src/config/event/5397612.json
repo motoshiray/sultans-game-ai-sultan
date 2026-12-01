@@ -1,0 +1,31 @@
+// 照抄 event/5300091.json；更换 ID、条件与动作，差值条件取自 event/5300824.json、5300845.json。开仪式成功分支照 event/5300356.json。
+{
+  "id": 5397612,
+  "text": "AI 苏丹收令：召见",
+  "is_replay": 1,
+  "auto_start_init": [
+    1
+  ],
+  "start_trigger": false,
+  "on": {
+    "round_begin_ba": 1
+  },
+  "condition": {
+    "counter.7610001=": 1,
+    "f:counter.7610002-counter.7610003>=": 1,
+    "f:counter.7610002-counter.7610003<": 2
+  },
+  "settlement": [
+    {
+      "tips_resource": "",
+      "tips_text": "",
+      "action": {
+        "rite": 5097611,
+        "success": {
+          "counter+7610003": 1,
+          "counter=7610001": 0
+        }
+      }
+    }
+  ]
+}

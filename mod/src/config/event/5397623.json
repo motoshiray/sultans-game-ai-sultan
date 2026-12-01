@@ -1,0 +1,21 @@
+// 照抄原版 event/5321205.json（由抽签启用、启动即验），改成可重复并在执行后关掉自己（照 event/5300601.json）。不弹提示。
+{
+  "id": 5397623,
+  "text": "眼线：没听见",
+  "is_replay": 1,
+  "auto_start": false,
+  "start_trigger": true,
+  "on": {
+    "round_begin_ba": 1
+  },
+  "condition": {},
+  "settlement": [
+    {
+      "tips_resource": "",
+      "tips_text": "",
+      "action": {
+        "event_off": 5397623
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+// 测试用的假上朝仪式（不是原版内容）
+{
+    "id": 5001001,
+    "name": "权力的游戏",
+    "text": "测试用的朝会。",
+    "round_number": 1,
+    "cards_slot": {
+        "s1": { "guid": "00000000-0000-0000-0000-000000000001", "condition": { "type": "item" }, "text": "格子一" },
+        "s2": { "guid": "00000000-0000-0000-0000-000000000002", "condition": { "is": 2000024 }, "text": "苏丹" }
+    },
+    "settlement_prior": [
+        {
+            "guid": "00000000-0000-0000-0000-0000000000a1",
+            "condition": { "!s7.is": 1, "!s7.is": 2 },
+            "result_title": "",
+            "result_text": "原版的优先分支（测试用）",
+            "result": {},
+            "action": {}
+        },
+    ],
+    "settlement": [],
+}

@@ -1,0 +1,23 @@
+// 照抄原版 event/5321205.json（由抽签启用、启动即验），改成可重复并在执行后关掉自己（照 event/5300601.json）。不弹提示。
+{
+  "id": 5397622,
+  "text": "眼线内部记录",
+  "is_replay": 1,
+  "auto_start": false,
+  "start_trigger": true,
+  "on": {
+    "round_begin_ba": 1
+  },
+  "condition": {},
+  "settlement": [
+    {
+      "tips_resource": "",
+      "tips_text": "",
+      "action": {
+        "counter+7610006": 1,
+        "counter=7610007": 2,
+        "event_off": 5397622
+      }
+    }
+  ]
+}
